@@ -1,0 +1,23 @@
+# Entorno virtual de Python
+venv/
+env/
+ENV/
+
+# Archivos de entorno y secretos
+backend/.env
+
+# Caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+
+# Dependencias y compilaciones de Node (por si usas npm más adelante)
+node_modules/
+dist/
+build/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+.vscode/
