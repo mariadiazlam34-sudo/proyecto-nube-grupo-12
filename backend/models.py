@@ -16,9 +16,10 @@ class _ObjectIdPydanticAnnotation:
             raise ValueError("ID inválido de MongoDB (ObjectId)")
 
         return core_schema.json_or_python_schema(
-            json_schema=core_schema.str_schema(),
-            python_schema=core_schema.no_info_plain_validator_function(validate),
-            serialization=core_schema.to_string_ser_schema(),
+            json_schema=core_schema.str_schema(), # Instrucción 1: si viene de JSON, que sea texto
+            python_schema=core_schema.no_info_plain_validator_function(validate),# Instrucción 2: si viene de Python, usa validate
+            serialization=core_schema.to_string_ser_schema(),# Instrucción 3: al salir, conviértelo a texto
+
         )
 
 
