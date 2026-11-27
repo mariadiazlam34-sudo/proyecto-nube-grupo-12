@@ -16,10 +16,9 @@ class _ObjectIdPydanticAnnotation:
             raise ValueError("ID inválido de MongoDB (ObjectId)")
 
         return core_schema.json_or_python_schema(
-            json_schema=core_schema.str_schema(), # Instrucción 1: si viene de JSON, que sea texto
-            python_schema=core_schema.no_info_plain_validator_function(validate),# Instrucción 2: si viene de Python, usa validate
-            serialization=core_schema.to_string_ser_schema(),# Instrucción 3: al salir, conviértelo a texto
-
+            json_schema=core_schema.str_schema(),
+            python_schema=core_schema.no_info_plain_validator_function(validate),
+            serialization=core_schema.to_string_ser_schema(),
         )
 
 
@@ -55,6 +54,12 @@ class TicketParqueoBase(BaseModel):
         description="Estado del ticket: False = En Parqueadero/Patio, True = Liquidado/Pagado",
     )
 
+    imagen_url: str = Field(
+        ...,
+        description="URL pública de la imagen del vehículo",
+        example="https://images.unsplash.com/photo-1503376780353-7e6692767b70",
+    )
+
 
 class TicketParqueoCreate(TicketParqueoBase):
     pass
@@ -65,6 +70,9 @@ class TicketParqueoUpdate(BaseModel):
     tipo_vehiculo: Optional[str] = Field(None, min_length=3, max_length=50)
     tarifa_hora: Optional[float] = Field(None, gt=0)
     pagado: Optional[bool] = None
+    imagen_url: Optional[str] = Field(
+        None, description="URL pública de la imagen del vehículo"
+    )
 
 
 class TicketParqueo(TicketParqueoBase):
@@ -86,6 +94,7 @@ class TicketParqueo(TicketParqueoBase):
                 "tipo_vehiculo": "Carro",
                 "tarifa_hora": 5000.0,
                 "pagado": False,
+                "imagen_url": "https://images.unsplash.com/photo-1503376780353-7e6692767b70",
                 "fecha_ingreso": "2026-11-23T08:30:00",
             }
         },
