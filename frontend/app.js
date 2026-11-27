@@ -4,7 +4,7 @@
 
   // ---------- Estado ----------
   const STORAGE_KEY = "autopark_api_url";
-  const DEFAULT_API = "http://localhost:8000";
+  const DEFAULT_API = "https://proyecto-nube-grupo-12-1.onrender.com";
 
   const state = {
     tickets: [],
