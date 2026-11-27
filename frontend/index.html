@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="../imagenes/Logo_pestaña.png">
+  <title>AutoPark · Control del parqueadero</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <img src="../imagenes/Logo_pag.jpg" alt="Logo AutoPark" class="brand-logo">
+
+      <div>
+        <h1>AutoPark</h1>
+        <p>Parqueadero Central</p>
+      </div>
+    </div>
+
+    <div class="api-config">
+      <label for="api-url">Servidor API</label>
+      <div class="api-controls">
+        <input id="api-url" type="url" spellcheck="false" autocomplete="off">
+        <span id="api-status" class="api-status" role="status">Sin comprobar</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- Registrar ingreso -->
+    <section class="panel entry" aria-labelledby="entry-title">
+      <h2 id="entry-title">Registrar ingreso</h2>
+
+      <form id="form-create" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="c-placa">Placa</label>
+            <input id="c-placa" class="plate-input" name="placa" maxlength="8" placeholder="ABC-123" autocomplete="off" required>
+            <small>Entre 5 y 8 caracteres.</small>
+          </div>
+
+          <div class="field">
+            <label for="c-tipo">Tipo de vehículo</label>
+            <input id="c-tipo" name="tipo_vehiculo" list="tipos" maxlength="50" placeholder="Carro" autocomplete="off" required>
+            <datalist id="tipos">
+              <option value="Carro"></option>
+              <option value="Moto"></option>
+              <option value="Camioneta"></option>
+              <option value="Camión"></option>
+              <option value="Bicicleta"></option>
+            </datalist>
+          </div>
+
+          <div class="field">
+            <label for="c-tarifa">Tarifa por hora (COP)</label>
+            <input id="c-tarifa" name="tarifa_hora" type="number" min="1" step="100" placeholder="5000" required>
+          </div>
+
+          <!-- Campo de imagen del vehículo -->
+          <div class="field field-photo">
+            <label for="c-imagen">Foto del vehículo (opcional)</label>
+            <input id="c-imagen" name="imagen" type="file" accept="image/*" class="file-input">
+            <div id="c-preview-box" class="photo-preview" hidden>
+              <img id="c-preview-img" alt="Vista previa del vehículo">
+              <button type="button" id="c-clear-img" class="btn btn-sm btn-link-danger">Quitar foto</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="create-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Registrar ingreso</button>
+      </form>
+    </section>
+
+    <!-- Tablero -->
+    <section class="board" aria-labelledby="board-title">
+      <h2 id="board-title" class="visually-hidden">Tickets del parqueadero</h2>
+
+      <div class="stats">
+        <div class="stat">
+          <strong id="stat-activos">0</strong>
+          <span>en el parqueadero</span>
+        </div>
+        <div class="stat">
+          <strong id="stat-pagados">0</strong>
+          <span>liquidados</span>
+        </div>
+        <div class="stat stat-money">
+          <strong id="stat-cobrar">$0</strong>
+          <span>por cobrar ahora</span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Filtrar tickets">
+          <button class="tab is-active" role="tab" aria-selected="true" data-filter="todos">Todos</button>
+          <button class="tab" role="tab" aria-selected="false" data-filter="activos">En parqueadero</button>
+          <button class="tab" role="tab" aria-selected="false" data-filter="pagados">Liquidados</button>
+        </div>
+
+        <div class="search">
+          <input id="search" type="search" placeholder="Buscar por placa o pegar un ID" aria-label="Buscar por placa o ID" autocomplete="off">
+          <button id="btn-refresh" class="btn btn-ghost" type="button">Actualizar</button>
+        </div>
+      </div>
+
+      <div id="list" class="list" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <!-- Editar -->
+  <dialog id="dlg-edit" aria-labelledby="edit-title">
+    <form id="form-edit" method="dialog" novalidate>
+      <h3 id="edit-title">Editar ticket</h3>
+      <input type="hidden" id="e-id">
+
+      <div class="field">
+        <label for="e-placa">Placa</label>
+        <input id="e-placa" class="plate-input" maxlength="8" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="e-tipo">Tipo de vehículo</label>
+        <input id="e-tipo" list="tipos" maxlength="50" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="e-tarifa">Tarifa por hora (COP)</label>
+        <input id="e-tarifa" type="number" min="1" step="100" required>
+      </div>
+      <div class="field">
+        <label for="e-imagen">Foto del vehículo</label>
+        <input id="e-imagen" type="file" accept="image/*" class="file-input">
+        <div id="e-preview-box" class="photo-preview" hidden>
+          <img id="e-preview-img" alt="Vista previa del vehículo">
+          <button type="button" id="e-clear-img" class="btn btn-sm btn-link-danger">Quitar foto</button>
+        </div>
+      </div>
+      <label class="check">
+        <input id="e-pagado" type="checkbox">
+        <span>Ticket liquidado</span>
+      </label>
+
+      <p id="edit-error" class="form-error" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirmación genérica (liquidar / reabrir / eliminar) -->
+  <dialog id="dlg-confirm" aria-labelledby="confirm-title">
+    <div class="confirm">
+      <h3 id="confirm-title"></h3>
+      <div id="confirm-body"></div>
+      <p id="confirm-error" class="form-error" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="button" id="confirm-ok" class="btn btn-primary"></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Visor de foto ampliada -->
+  <dialog id="dlg-photo" aria-labelledby="photo-title">
+    <div class="photo-modal">
+      <h3 id="photo-title">Vehículo</h3>
+      <img id="photo-full" alt="Foto ampliada del vehículo">
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-primary" data-close>Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
