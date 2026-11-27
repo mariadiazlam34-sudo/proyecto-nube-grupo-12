@@ -54,10 +54,10 @@ class TicketParqueoBase(BaseModel):
         description="Estado del ticket: False = En Parqueadero/Patio, True = Liquidado/Pagado",
     )
 
-    imagen_url: str = Field(
-        ...,
-        description="URL pública de la imagen del vehículo",
-        example="https://images.unsplash.com/photo-1503376780353-7e6692767b70",
+    # CAMBIO AQUÍ: renombrado a "imagen" y vuelto opcional (Optional[str] = None)
+    imagen: Optional[str] = Field(
+        default=None,
+        description="Imagen del vehículo en Base64 o URL",
     )
 
 
@@ -70,8 +70,10 @@ class TicketParqueoUpdate(BaseModel):
     tipo_vehiculo: Optional[str] = Field(None, min_length=3, max_length=50)
     tarifa_hora: Optional[float] = Field(None, gt=0)
     pagado: Optional[bool] = None
-    imagen_url: Optional[str] = Field(
-        None, description="URL pública de la imagen del vehículo"
+    # CAMBIO AQUÍ: renombrado a "imagen"
+    imagen: Optional[str] = Field(
+        default=None,
+        description="Imagen del vehículo en Base64 o URL",
     )
 
 
@@ -94,7 +96,7 @@ class TicketParqueo(TicketParqueoBase):
                 "tipo_vehiculo": "Carro",
                 "tarifa_hora": 5000.0,
                 "pagado": False,
-                "imagen_url": "https://images.unsplash.com/photo-1503376780353-7e6692767b70",
+                "imagen": None,
                 "fecha_ingreso": "2026-11-23T08:30:00",
             }
         },
