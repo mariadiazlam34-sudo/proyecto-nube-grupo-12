@@ -56,6 +56,34 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
 :focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
 
 /* ---------- Barra superior ---------- */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, .45);
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .92rem;
+  white-space: nowrap;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.nav-link:hover {
+  background: var(--plate);
+  border-color: var(--plate);
+  color: #111;
+}
+
 .topbar {
   display: flex; flex-wrap: wrap; gap: 16px 32px;
   align-items: center; justify-content: space-between;
@@ -460,4 +488,142 @@ dialog h3 { font-size: 1.6rem; margin-bottom: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+}
+
+/* ==========================================================================
+   SECCIÓN DE INTEROPERABILIDAD: CONSUMO DE API EXTERNA
+   ========================================================================== */
+.seccion-externa {
+  max-width: 1340px;
+  margin: 0 auto 64px;
+  padding: 28px clamp(16px, 4vw, 48px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--sign);
+  border-radius: var(--radius);
+}
+
+.encabezado-aliados {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.encabezado-aliados h2 {
+  font-size: 1.7rem;
+  margin-bottom: 4px;
+}
+
+.encabezado-aliados p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: .95rem;
+}
+
+.badge-externo {
+  display: inline-block;
+  background: var(--paid-bg);
+  color: var(--paid);
+  font-size: .78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 8px;
+}
+
+.btn-secundario {
+  font: 600 .95rem var(--font-body);
+  padding: 9px 16px;
+  border-radius: var(--radius);
+  border: 2px solid var(--sign);
+  background: transparent;
+  color: var(--sign);
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+
+.btn-secundario:hover:not(:disabled) {
+  background: var(--sign);
+  color: #fff;
+}
+
+.btn-secundario:disabled {
+  opacity: .55;
+  cursor: progress;
+}
+
+.mensaje-estado {
+  text-align: center;
+  padding: 28px 16px;
+  background: var(--concrete);
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.grid-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.tarjeta-aliada {
+  position: relative;
+  background: var(--concrete);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--sign);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.etiqueta-origen {
+  align-self: flex-start;
+  background: var(--plate);
+  color: #111;
+  font-size: .75rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 99px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+@media (max-width: 960px) {
+  .seccion-externa {
+    margin: 0 24px 48px;
+    padding: 22px;
+  }
+}
+
+@media (max-width: 540px) {
+  .seccion-externa {
+    margin: 0 14px 48px;
+    padding: 16px;
+  }
+
+  .encabezado-aliados {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-secundario {
+    width: 100%;
+    text-align: center;
+  }
+
+  .grid-tarjetas {
+    grid-template-columns: 1fr;
+  }
 }

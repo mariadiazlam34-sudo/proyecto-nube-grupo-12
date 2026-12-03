@@ -22,7 +22,9 @@
         <p>Parqueadero Central</p>
       </div>
     </div>
-
+    <div>
+      <a href="#seccion-aliados" class="nav-link">Servicios Aliados</a> 
+    </div>  
     <div class="api-config">
       <label for="api-url">Servidor API</label>
       <div class="api-controls">
@@ -96,6 +98,10 @@
           <strong id="stat-cobrar">$0</strong>
           <span>por cobrar ahora</span>
         </div>
+        <div class="stat stat-money">
+          <strong id="stat-cobrar" href="#seccion-aliados">$0</strong>
+          <span>Servicios Aliados</span>
+        </div> 
       </div>
 
       <div class="toolbar">
@@ -179,6 +185,30 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- ========================================================= --> 
+  <!-- SECCIÓN DE INTEROPERABILIDAD: CONSUMO DE API EXTERNA      --> 
+  <!-- ========================================================= --> 
+  <section id="seccion-aliados" class="seccion-externa">     
+      <div class="encabezado-aliados">         
+        <div>             
+          <span class="badge-externo">API Externa Conectada</span>             
+            <h2>Servicios Recomendados (Empresa Aliada)</h2>             
+            <p>Información sincronizada en tiempo real desde el servidor público de nuestro aliado comercial.</p>         
+        </div>         
+        <button id="btn-recargar-aliados" class="btn-secundario" type="button">             
+        Actualizar Aliados         
+        </button>     
+      </div>      
+  <!-- Indicador de carga independiente para el servidor externo -->     
+      <div id="estado-aliados" class="mensaje-estado">         
+        Conectando con el servidor externo del aliado...     
+      </div>      
+  <!-- Cuadrícula donde JavaScript renderizará las tarjetas externas -->     
+      <div id="contenedor-aliados" class="grid-tarjetas">
+
+      </div> 
+  </section> 
 
   <script src="app.js"></script>
 </body>
