@@ -1,10 +1,11 @@
-/* AutoPark — cliente para la API FastAPI (/tickets) */
+/* AutoPark — cliente para la API FastAPI (/tickets) + consumo de API aliada (MotorTech G6) */
 (() => {
   "use strict";
 
   // ---------- Estado ----------
   const STORAGE_KEY = "autopark_api_url";
   const DEFAULT_API = "https://proyecto-nube-grupo-12-1.onrender.com";
+  const API_ALIADO_URL = "https://projecto-fullstack-pareja-caso-6-ir3k.onrender.com/ordenes_servicio";
 
   const state = {
     tickets: [],
@@ -552,7 +553,103 @@
     cargarTickets();
   });
 
+  // =========================================================================
+  // CONSUMO DE API EXTERNA (INTEROPERABILIDAD ENTRE SERVICIOS)
+  // Aliado: Taller Automotriz "MotorTech" (G6) -> GET /ordenes_servicio
+  // Llaves JSON: placa, vehiculo_modelo, falla_reportada, reparado, imagen_url
+  // =========================================================================
+  const IMAGEN_FALLBACK =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">' +
+      '<rect width="100%" height="100%" fill="lightgray"/>' +
+      '<text x="50%" y="50%" font-family="sans-serif" font-size="16" fill="gray" ' +
+      'text-anchor="middle" dominant-baseline="middle">Sin imagen</text></svg>'
+    );
+
+  async function cargarServiciosAliados() {
+    const contenedorAliados = document.getElementById("contenedor-aliados");
+    const estadoAliados = document.getElementById("estado-aliados");
+
+    if (!contenedorAliados || !estadoAliados) return;
+
+    estadoAliados.style.display = "block";
+    estadoAliados.textContent = "Consultando catálogo en vivo del servidor aliado...";
+    contenedorAliados.innerHTML = "";
+
+    // Render (plan gratis) puede tardar ~50 s en despertar: damos hasta 60 s
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+
+    try {
+      const respuesta = await fetch(API_ALIADO_URL, { signal: ctrl.signal });
+
+      if (!respuesta.ok) {
+        throw new Error(`El servidor aliado respondió con estado HTTP ${respuesta.status}`);
+      }
+
+      const datosExternos = await respuesta.json();
+
+      if (!Array.isArray(datosExternos) || datosExternos.length === 0) {
+        estadoAliados.textContent = "El servicio aliado está en línea, pero aún no tiene registros publicados.";
+        return;
+      }
+
+      estadoAliados.style.display = "none";
+
+      // Máximo 4 registros del aliado en la vitrina
+      datosExternos.slice(0, 4).forEach((item) => {
+        const placa  = item.placa || "Sin placa";
+        const modelo = item.vehiculo_modelo || "Modelo no especificado";
+        const falla  = item.falla_reportada || "";
+        const imagen = item.imagen_url || IMAGEN_FALLBACK;
+        const estado = item.reparado === true ? "Reparado" : item.reparado === false ? "En reparación" : "";
+
+        const tarjeta = document.createElement("article");
+        tarjeta.className = "card tarjeta-aliada";
+        tarjeta.innerHTML = `
+          <span class="etiqueta-origen">Aliado Externo</span>
+          <img src="${escapeHTML(imagen)}" alt="${escapeHTML(placa)}" class="card-img">
+          <div class="card-body">
+            <h3>Placa: ${escapeHTML(placa)}</h3>
+            <p>${escapeHTML(modelo)}</p>
+            ${falla ? `<p><strong>Falla reportada:</strong> ${escapeHTML(falla)}</p>` : ""}
+            ${estado ? `<p><strong>Estado:</strong> ${estado}</p>` : ""}
+          </div>
+        `;
+        // Si la imagen del aliado falla, se muestra el marcador local
+        tarjeta.querySelector("img").addEventListener("error", (ev) => {
+          ev.target.src = IMAGEN_FALLBACK;
+        }, { once: true });
+
+        contenedorAliados.appendChild(tarjeta);
+      });
+
+    } catch (error) {
+      // Aislamiento de fallos: si el servidor externo falla, la app propia NO se rompe
+      console.error("Error de interoperabilidad con API aliada:", error);
+      const detalle = error.name === "AbortError"
+        ? "El servidor aliado tardó demasiado en responder."
+        : error.message;
+      estadoAliados.style.display = "block";
+      estadoAliados.innerHTML = `
+        No fue posible cargar los servicios aliados en este momento
+        (el servidor externo puede estar iniciando).
+        <br><small>Detalle técnico: ${escapeHTML(detalle)}</small>
+      `;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // ---------- Inicio ----------
   cargarTickets();
+  cargarServiciosAliados();
+
+  const btnRecargarAliados = document.getElementById("btn-recargar-aliados");
+  if (btnRecargarAliados) {
+    btnRecargarAliados.addEventListener("click", cargarServiciosAliados);
+  }
+
   setInterval(() => { if (state.tickets.length) render(); }, 60_000);
 })();
