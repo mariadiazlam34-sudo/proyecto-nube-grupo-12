@@ -11,21 +11,25 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="modo-publico">
 
   <header class="topbar">
     <div class="brand">
       <img src="imagenes/Logo_pag.jpg" alt="Logo AutoPark" class="brand-logo">
-
       <div>
         <h1>AutoPark</h1>
         <p>Parqueadero Central</p>
       </div>
     </div>
-    <div>
-      <a href="#seccion-aliados" class="nav-link">Servicios Aliados</a> 
-    </div>  
-    <div class="api-config">
+
+    <nav class="topbar-actions" aria-label="Navegación principal">
+      <a href="#seccion-aliados" class="nav-link">Servicios Aliados</a>
+      <button id="btn-modo-admin" class="btn-admin-toggle" type="button">
+        Modo Gestión / Admin
+      </button>
+    </nav>
+
+    <div class="api-config admin-only">
       <label for="api-url">Servidor API</label>
       <div class="api-controls">
         <input id="api-url" type="url" spellcheck="false" autocomplete="off">
@@ -36,56 +40,91 @@
 
   <main class="layout">
 
-    <!-- Registrar ingreso -->
-    <section class="panel entry" aria-labelledby="entry-title">
-      <h2 id="entry-title">Registrar ingreso</h2>
+    <!-- Panel lateral: solo visible en Modo Gestión / Admin -->
+    <aside class="admin-sidebar admin-only" aria-label="Formularios de gestión">
+      <!-- Colección 1: Registrar ingreso -->
+      <section class="panel entry" aria-labelledby="entry-title">
+        <h2 id="entry-title">Registrar ingreso</h2>
 
-      <form id="form-create" novalidate>
-        <div class="form-grid">
-          <div class="field">
-            <label for="c-placa">Placa</label>
-            <input id="c-placa" class="plate-input" name="placa" maxlength="8" placeholder="ABC-123" autocomplete="off" required>
-            <small>Entre 5 y 8 caracteres.</small>
-          </div>
+        <form id="form-create" novalidate>
+          <div class="form-grid">
+            <div class="field">
+              <label for="c-placa">Placa</label>
+              <input id="c-placa" class="plate-input" name="placa" maxlength="8" placeholder="ABC-123" autocomplete="off" required>
+              <small>Entre 5 y 8 caracteres.</small>
+            </div>
 
-          <div class="field">
-            <label for="c-tipo">Tipo de vehículo</label>
-            <input id="c-tipo" name="tipo_vehiculo" list="tipos" maxlength="50" placeholder="Carro" autocomplete="off" required>
-            <datalist id="tipos">
-              <option value="Carro"></option>
-              <option value="Moto"></option>
-              <option value="Camioneta"></option>
-              <option value="Camión"></option>
-              <option value="Bicicleta"></option>
-            </datalist>
-          </div>
+            <div class="field">
+              <label for="c-tipo">Tipo de vehículo</label>
+              <input id="c-tipo" name="tipo_vehiculo" list="tipos" maxlength="50" placeholder="Carro" autocomplete="off" required>
+              <datalist id="tipos">
+                <option value="Carro"></option>
+                <option value="Moto"></option>
+                <option value="Camioneta"></option>
+                <option value="Camión"></option>
+                <option value="Bicicleta"></option>
+              </datalist>
+            </div>
 
-          <div class="field">
-            <label for="c-tarifa">Tarifa por hora (COP)</label>
-            <input id="c-tarifa" name="tarifa_hora" type="number" min="1" step="100" placeholder="5000" required>
-          </div>
+            <div class="field">
+              <label for="c-tarifa">Tarifa por hora (COP)</label>
+              <input id="c-tarifa" name="tarifa_hora" type="number" min="1" step="100" placeholder="5000" required>
+            </div>
 
-          <!-- Campo de imagen del vehículo -->
-          <div class="field field-photo">
-            <label for="c-imagen">Foto del vehículo (opcional)</label>
-            <input id="c-imagen" name="imagen" type="file" accept="image/*" class="file-input">
-            <div id="c-preview-box" class="photo-preview" hidden>
-              <img id="c-preview-img" alt="Vista previa del vehículo">
-              <button type="button" id="c-clear-img" class="btn btn-sm btn-link-danger">Quitar foto</button>
+            <div class="field field-photo">
+              <label for="c-imagen-url">Enlace público de imagen (https://)</label>
+              <input id="c-imagen-url" name="imagen_url" type="url" placeholder="https://..." autocomplete="off" required>
+              <small>Debe empezar por https:// (sin Base64).</small>
+              <div id="c-preview-box" class="photo-preview" hidden>
+                <img id="c-preview-img" alt="Vista previa del vehículo">
+                <button type="button" id="c-clear-img" class="btn btn-sm btn-link-danger">Limpiar</button>
+              </div>
             </div>
           </div>
+
+          <p id="create-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Registrar ingreso</button>
+        </form>
+      </section>
+
+      <!-- Colección 2: Novedades de patio -->
+      <section class="panel entry panel-novedad" aria-labelledby="novedad-title">
+        <h2 id="novedad-title">Registrar novedad de patio</h2>
+
+        <form id="form-novedad" novalidate>
+          <div class="field">
+            <label for="n-ticket">Vehículo / Ticket (Colección 1)</label>
+            <select id="n-ticket" name="ticket_id" required>
+              <option value="">Selecciona un vehículo...</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="n-observacion">Observación</label>
+            <textarea id="n-observacion" name="observacion" rows="3" maxlength="300" placeholder="Ej. Ingreso con rayón en puerta izquierda" required></textarea>
+          </div>
+
+          <p id="novedad-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Guardar novedad</button>
+        </form>
+
+        <div class="novedades-recientes">
+          <h3>Últimas novedades</h3>
+          <ul id="lista-novedades" class="novedades-list"></ul>
         </div>
+      </section>
+    </aside>
 
-        <p id="create-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block">Registrar ingreso</button>
-      </form>
-    </section>
-
-    <!-- Tablero -->
+    <!-- Tablero principal -->
     <section class="board" aria-labelledby="board-title">
       <h2 id="board-title" class="visually-hidden">Tickets del parqueadero</h2>
 
-      <div class="stats">
+      <!-- Panel de Indicadores (Dashboard GET /estadisticas) - Solo Modo Gestión -->
+      <div class="stats admin-only">
+        <div class="stat">
+          <strong id="stat-total">0</strong>
+          <span>total catálogo</span>
+        </div>
         <div class="stat">
           <strong id="stat-activos">0</strong>
           <span>en el parqueadero</span>
@@ -95,13 +134,9 @@
           <span>liquidados</span>
         </div>
         <div class="stat stat-money">
-          <strong id="stat-cobrar">$0</strong>
-          <span>por cobrar ahora</span>
+          <strong id="stat-operaciones">0</strong>
+          <span>novedades reportadas</span>
         </div>
-        <div class="stat stat-money">
-          <strong id="stat-cobrar" href="#seccion-aliados">$0</strong>
-          <span>Servicios Aliados</span>
-        </div> 
       </div>
 
       <div class="toolbar">
@@ -120,6 +155,25 @@
       <div id="list" class="list" aria-live="polite"></div>
     </section>
   </main>
+
+  <!-- Modal de acceso Modo Gestión / Admin -->
+  <dialog id="dlg-admin" aria-labelledby="admin-title">
+    <form id="form-admin" method="dialog" novalidate>
+      <h3 id="admin-title">Acceso Modo Gestión / Admin</h3>
+      <p class="admin-hint">Ingresa la clave administrativa para habilitar creación, edición, eliminación y estadísticas.</p>
+
+      <div class="field">
+        <label for="admin-password">Contraseña de administrador</label>
+        <input id="admin-password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+      </div>
+
+      <p id="admin-error" class="form-error" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Desbloquear gestión</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Editar -->
   <dialog id="dlg-edit" aria-labelledby="edit-title">
@@ -140,11 +194,11 @@
         <input id="e-tarifa" type="number" min="1" step="100" required>
       </div>
       <div class="field">
-        <label for="e-imagen">Foto del vehículo</label>
-        <input id="e-imagen" type="file" accept="image/*" class="file-input">
+        <label for="e-imagen-url">Enlace público de imagen (https://)</label>
+        <input id="e-imagen-url" type="url" placeholder="https://..." autocomplete="off" required>
         <div id="e-preview-box" class="photo-preview" hidden>
           <img id="e-preview-img" alt="Vista previa del vehículo">
-          <button type="button" id="e-clear-img" class="btn btn-sm btn-link-danger">Quitar foto</button>
+          <button type="button" id="e-clear-img" class="btn btn-sm btn-link-danger">Limpiar</button>
         </div>
       </div>
       <label class="check">
@@ -186,29 +240,27 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- ========================================================= --> 
-  <!-- SECCIÓN DE INTEROPERABILIDAD: CONSUMO DE API EXTERNA      --> 
-  <!-- ========================================================= --> 
-  <section id="seccion-aliados" class="seccion-externa">     
-      <div class="encabezado-aliados">         
-        <div>             
-          <span class="badge-externo">API Externa Conectada</span>             
-            <h2>Servicios Recomendados (Empresa Aliada)</h2>             
-            <p>Información sincronizada en tiempo real desde el servidor público de nuestro aliado comercial.</p>         
-        </div>         
-        <button id="btn-recargar-aliados" class="btn-secundario" type="button">             
-        Actualizar Aliados         
-        </button>     
-      </div>      
-  <!-- Indicador de carga independiente para el servidor externo -->     
-      <div id="estado-aliados" class="mensaje-estado">         
-        Conectando con el servidor externo del aliado...     
-      </div>      
-  <!-- Cuadrícula donde JavaScript renderizará las tarjetas externas -->     
-      <div id="contenedor-aliados" class="grid-tarjetas">
+  <!-- ========================================================= -->
+  <!-- SECCIÓN DE INTEROPERABILIDAD: CONSUMO DE API EXTERNA      -->
+  <!-- ========================================================= -->
+  <section id="seccion-aliados" class="seccion-externa">
+    <div class="encabezado-aliados">
+      <div>
+        <span class="badge-externo">API Externa Conectada</span>
+        <h2>Servicios Recomendados (Empresa Aliada)</h2>
+        <p>Información sincronizada en tiempo real desde el servidor público de nuestro aliado comercial.</p>
+      </div>
+      <button id="btn-recargar-aliados" class="btn-secundario" type="button">
+        Actualizar Aliados
+      </button>
+    </div>
 
-      </div> 
-  </section> 
+    <div id="estado-aliados" class="mensaje-estado">
+      Conectando con el servidor externo del aliado...
+    </div>
+
+    <div id="contenedor-aliados" class="grid-tarjetas"></div>
+  </section>
 
   <script src="app.js"></script>
 </body>

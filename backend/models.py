@@ -1,7 +1,8 @@
-from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, Annotated
 from datetime import datetime
+from typing import Annotated, Optional
+
 from bson import ObjectId
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_core import core_schema
 
 
@@ -25,79 +26,119 @@ class _ObjectIdPydanticAnnotation:
 PyObjectId = Annotated[str, _ObjectIdPydanticAnnotation]
 
 
-class TicketParqueoBase(BaseModel):
+def _validar_url_https(v: Optional[str]) -> Optional[str]:
+    """Solo se aceptan enlaces públicos válidos https://, nunca Base64 ni binarios."""
+    if v is None:
+        return v
+    v = v.strip()
+    if not v.lower().startswith("https://") or " " in v:
+        raise ValueError(
+            "imagen_url debe ser un enlace público válido que empiece por https://"
+        )
+    return v
+
+
+# ------------------------------------------------------------------
+# Colección 1: vehiculos_park (Catálogo Maestro)
+# ------------------------------------------------------------------
+class VehiculoBase(BaseModel):
     placa: str = Field(
         ...,
         min_length=5,
         max_length=8,
-        description="Placa del vehículo registrada en el parqueadero",
-        example="ABC-123",
+        examples=["ABC-123"],
+        description="Placa del vehículo",
     )
-
     tipo_vehiculo: str = Field(
         ...,
-        min_length=3,
+        min_length=2,
         max_length=50,
-        description="Tipo de vehículo (Carro, Moto, Bicicleta, etc.)",
-        example="Carro",
+        examples=["Carro"],
+        description="Carro, Moto, Camioneta, etc.",
     )
-
     tarifa_hora: float = Field(
         ...,
         gt=0,
-        description="Tarifa cobrada por hora de estacionamiento",
-        example=5000.0,
+        examples=[5000.0],
+        description="Tarifa por hora de estacionamiento (COP)",
     )
-
     pagado: bool = Field(
         default=False,
-        description="Estado del ticket: False = En Parqueadero/Patio, True = Liquidado/Pagado",
+        description="False = En parqueadero (activo), True = Liquidado (inactivo)",
+    )
+    imagen_url: str = Field(
+        ...,
+        min_length=10,
+        max_length=500,
+        examples=["https://placehold.co/600x400/png?text=Carro"],
+        description="Enlace público https:// de la foto del vehículo",
     )
 
-    # CAMBIO AQUÍ: renombrado a "imagen" y vuelto opcional (Optional[str] = None)
-    imagen: Optional[str] = Field(
-        default=None,
-        description="Imagen del vehículo en Base64 o URL",
-    )
+    _v_img = field_validator("imagen_url")(_validar_url_https)
 
 
-class TicketParqueoCreate(TicketParqueoBase):
+class VehiculoCreate(VehiculoBase):
     pass
 
 
-class TicketParqueoUpdate(BaseModel):
+class VehiculoUpdate(BaseModel):
     placa: Optional[str] = Field(None, min_length=5, max_length=8)
-    tipo_vehiculo: Optional[str] = Field(None, min_length=3, max_length=50)
+    tipo_vehiculo: Optional[str] = Field(None, min_length=2, max_length=50)
     tarifa_hora: Optional[float] = Field(None, gt=0)
     pagado: Optional[bool] = None
-    # CAMBIO AQUÍ: renombrado a "imagen"
-    imagen: Optional[str] = Field(
-        default=None,
-        description="Imagen del vehículo en Base64 o URL",
-    )
+    imagen_url: Optional[str] = Field(None, min_length=10, max_length=500)
+
+    _v_img = field_validator("imagen_url")(_validar_url_https)
 
 
-class TicketParqueo(TicketParqueoBase):
-    id: PyObjectId = Field(
-        alias="_id", description="Identificador único ObjectId de MongoDB"
+class Vehiculo(VehiculoBase):
+    id: PyObjectId = Field(alias="_id", description="ObjectId de MongoDB")
+    fecha_ingreso: datetime = Field(default_factory=datetime.now)
+
+    model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
+
+
+# ------------------------------------------------------------------
+# Colección 2: novedades_patio (Operaciones / Movimientos)
+# ------------------------------------------------------------------
+class NovedadCreate(BaseModel):
+    ticket_id: str = Field(
+        ...,
+        description="_id del ticket en vehiculos_park",
+        examples=["654321789abcdef012345678"],
+    )
+    observacion: str = Field(
+        ...,
+        min_length=2,
+        max_length=300,
+        examples=["Vehículo con rayón en la puerta izquierda"],
+    )
+    hora_reporte: Optional[datetime] = Field(
+        default=None, description="Si se omite, el servidor usa la hora actual"
     )
 
-    fecha_ingreso: datetime = Field(
-        default_factory=datetime.now, description="Fecha y hora de ingreso del vehículo"
-    )
+    @field_validator("ticket_id")
+    @classmethod
+    def _ticket_id_valido(cls, v: str) -> str:
+        if not ObjectId.is_valid(v):
+            raise ValueError("ticket_id no es un ObjectId válido de MongoDB")
+        return v
 
-    model_config = ConfigDict(
-        populate_by_name=True,
-        arbitrary_types_allowed=True,
-        json_schema_extra={
-            "example": {
-                "_id": "654321789abcdef012345678",
-                "placa": "ABC-123",
-                "tipo_vehiculo": "Carro",
-                "tarifa_hora": 5000.0,
-                "pagado": False,
-                "imagen": None,
-                "fecha_ingreso": "2026-11-23T08:30:00",
-            }
-        },
+
+class Novedad(BaseModel):
+    id: PyObjectId = Field(alias="_id")
+    ticket_id: str
+    placa: Optional[str] = Field(
+        default=None, description="Placa del ticket (referencia rápida)"
     )
+    observacion: str
+    hora_reporte: datetime
+
+    model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
+
+
+class Estadisticas(BaseModel):
+    total_catalogo: int
+    activos_disponibles: int
+    inactivos_agotados: int
+    total_operaciones: int

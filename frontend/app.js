@@ -1,19 +1,32 @@
-/* AutoPark — cliente para la API FastAPI (/tickets) + consumo de API aliada (MotorTech G6) */
+/* AutoPark — cliente para la API FastAPI (/vehiculos_park, /novedades_patio, /estadisticas) + API aliada (MotorTech G6) */
 (() => {
   "use strict";
 
-  // ---------- Estado ----------
+  // ---------- Configuración y Estado ----------
   const STORAGE_KEY = "autopark_api_url";
+  const ADMIN_SESSION_KEY = "autopark_admin_key";
+  const ADMIN_PASSWORD_DEFAULT = "admin2026";
   const DEFAULT_API = "https://proyecto-nube-grupo-12-1.onrender.com";
   const API_ALIADO_URL = "https://projecto-fullstack-pareja-caso-6-ir3k.onrender.com/ordenes_servicio";
 
+  const IMAGEN_FALLBACK =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">' +
+      '<rect width="100%" height="100%" fill="#cfd1ca"/>' +
+      '<text x="50%" y="50%" font-family="sans-serif" font-size="16" fill="#566170" ' +
+      'text-anchor="middle" dominant-baseline="middle">Sin imagen</text></svg>'
+    );
+
   const state = {
     tickets: [],
+    novedades: [],
+    stats: null,
     filter: "todos",
     query: "",
-    idResult: null, // resultado de GET /tickets/{id}
-    createImage: null, // imagen en Base64 para el formulario de creación
-    editImage: null,   // imagen en Base64 para el formulario de edición
+    idResult: null,
+    isAdmin: false,
+    adminKey: "",
   };
 
   // ---------- Utilidades ----------
@@ -26,9 +39,13 @@
     list: $("#list"),
     search: $("#search"),
     toast: $("#toast"),
+    btnAdmin: $("#btn-modo-admin"),
+    statTotal: $("#stat-total"),
     statActivos: $("#stat-activos"),
     statPagados: $("#stat-pagados"),
-    statCobrar: $("#stat-cobrar"),
+    statOperaciones: $("#stat-operaciones"),
+    selectTicketNovedad: $("#n-ticket"),
+    listaNovedades: $("#lista-novedades"),
   };
 
   const moneda = new Intl.NumberFormat("es-CO", {
@@ -71,88 +88,102 @@
     node.hidden = !msg;
   }
 
-  // ---------- Procesamiento de imagen del vehículo ----------
-  // Redimensiona la foto a un máximo de 600px y la convierte a JPEG Base64 ligero
-  function procesarImagen(file) {
-    return new Promise((resolve, reject) => {
-      if (!file) return resolve(null);
-      if (!file.type.startsWith("image/")) {
-        return reject(new Error("El archivo seleccionado no es una imagen válida."));
-      }
+  // ---------- Control de Acceso Visual (Modo Público vs Modo Gestión) ----------
+  function aplicarModoAcceso() {
+    document.body.classList.toggle("modo-admin", state.isAdmin);
+    document.body.classList.toggle("modo-publico", !state.isAdmin);
 
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onload = () => {
-          const MAX_W = 600;
-          const scale = Math.min(1, MAX_W / img.width);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
+    el.btnAdmin.textContent = state.isAdmin
+      ? "Cerrar Modo Gestión"
+      : "Modo Gestión / Admin";
+    el.btnAdmin.classList.toggle("is-active", state.isAdmin);
 
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.78));
-        };
-        img.onerror = () => reject(new Error("No se pudo leer la imagen."));
-        img.src = ev.target.result;
-      };
-      reader.onerror = () => reject(new Error("Error al cargar el archivo."));
-      reader.readAsDataURL(file);
-    });
+    render();
   }
 
-  function actualizarVistaPrevia(prefix, dataUrl) {
+  const dlgAdmin = $("#dlg-admin");
+  const formAdmin = $("#form-admin");
+
+  el.btnAdmin.addEventListener("click", () => {
+    if (state.isAdmin) {
+      state.isAdmin = false;
+      state.adminKey = "";
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      aplicarModoAcceso();
+      mostrarAviso("Modo Gestión cerrado. Vista pública activa.");
+      return;
+    }
+    formAdmin.reset();
+    mostrarError($("#admin-error"), "");
+    dlgAdmin.showModal();
+    setTimeout(() => $("#admin-password").focus(), 50);
+  });
+
+  formAdmin.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const errNode = $("#admin-error");
+    const clave = $("#admin-password").value.trim();
+
+    if (clave !== ADMIN_PASSWORD_DEFAULT) {
+      mostrarError(errNode, "Contraseña incorrecta. Verifica la clave de administrador.");
+      return;
+    }
+
+    state.isAdmin = true;
+    state.adminKey = clave;
+    sessionStorage.setItem(ADMIN_SESSION_KEY, clave);
+    dlgAdmin.close();
+    aplicarModoAcceso();
+    cargarDatosAdmin();
+    mostrarAviso("Modo Gestión / Admin desbloqueado.");
+  });
+
+  // Restaurar sesión de admin si estaba activa en la pestaña
+  const savedAdminKey = sessionStorage.getItem(ADMIN_SESSION_KEY);
+  if (savedAdminKey === ADMIN_PASSWORD_DEFAULT) {
+    state.isAdmin = true;
+    state.adminKey = savedAdminKey;
+  }
+
+  // ---------- Vista previa de URL https:// ----------
+  function esUrlHttpsValida(url) {
+    if (!url) return false;
+    const limpio = url.trim();
+    return limpio.toLowerCase().startsWith("https://") && !limpio.includes(" ") && limpio.length >= 10;
+  }
+
+  function vincularVistaPreviaUrl(prefix) {
+    const input = $(`#${prefix}-imagen-url`);
     const box = $(`#${prefix}-preview-box`);
     const img = $(`#${prefix}-preview-img`);
-    if (dataUrl) {
-      img.src = dataUrl;
-      box.hidden = false;
-    } else {
-      img.removeAttribute("src");
-      box.hidden = true;
-    }
+    const clearBtn = $(`#${prefix}-clear-img`);
+
+    const refrescar = () => {
+      const val = input.value.trim();
+      if (esUrlHttpsValida(val)) {
+        img.src = val;
+        box.hidden = false;
+      } else {
+        img.removeAttribute("src");
+        box.hidden = true;
+      }
+    };
+
+    img.addEventListener("error", () => {
+      img.src = IMAGEN_FALLBACK;
+    });
+
+    input.addEventListener("input", refrescar);
+    clearBtn.addEventListener("click", () => {
+      input.value = "";
+      refrescar();
+    });
+
+    return refrescar;
   }
 
-  // Input de imagen en Crear
-  $("#c-imagen").addEventListener("change", async (e) => {
-    const errNode = $("#create-error");
-    mostrarError(errNode, "");
-    try {
-      state.createImage = await procesarImagen(e.target.files[0]);
-      actualizarVistaPrevia("c", state.createImage);
-    } catch (err) {
-      e.target.value = "";
-      state.createImage = null;
-      actualizarVistaPrevia("c", null);
-      mostrarError(errNode, err.message);
-    }
-  });
-
-  $("#c-clear-img").addEventListener("click", () => {
-    $("#c-imagen").value = "";
-    state.createImage = null;
-    actualizarVistaPrevia("c", null);
-  });
-
-  // Input de imagen en Editar
-  $("#e-imagen").addEventListener("change", async (e) => {
-    const errNode = $("#edit-error");
-    mostrarError(errNode, "");
-    try {
-      state.editImage = await procesarImagen(e.target.files[0]);
-      actualizarVistaPrevia("e", state.editImage);
-    } catch (err) {
-      e.target.value = "";
-      mostrarError(errNode, err.message);
-    }
-  });
-
-  $("#e-clear-img").addEventListener("click", () => {
-    $("#e-imagen").value = "";
-    state.editImage = null;
-    actualizarVistaPrevia("e", null);
-  });
+  const refrescarPreviewCrear = vincularVistaPreviaUrl("c");
+  const refrescarPreviewEditar = vincularVistaPreviaUrl("e");
 
   // ---------- Capa de API ----------
   function formatearDetalle(detail) {
@@ -168,18 +199,25 @@
   async function api(path, options = {}) {
     let res;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+
+    const headers = {
+      "Content-Type": "application/json",
+      ...(state.adminKey ? { "X-Admin-Key": state.adminKey } : {}),
+      ...(options.headers || {}),
+    };
+
     try {
       res = await fetch(apiBase() + path, {
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
         ...options,
+        headers,
+        signal: ctrl.signal,
       });
     } catch (err) {
       if (err.name === "AbortError") {
-        throw new Error("La API tardó demasiado en responder. Verifica que MongoDB esté encendido.");
+        throw new Error("La API tardó demasiado en responder. Verifica que Render y MongoDB estén activos.");
       }
-      throw new Error(`No se pudo conectar con la API en ${apiBase()}. Verifica que uvicorn y MongoDB estén corriendo.`);
+      throw new Error(`No se pudo conectar con la API en ${apiBase()}.`);
     } finally {
       clearTimeout(timer);
     }
@@ -197,15 +235,24 @@
 
   const normalizar = (t) => ({ ...t, id: t.id ?? t._id });
 
-  const apiListar = async () => (await api("/tickets")).map(normalizar);
-  const apiObtener = async (id) => normalizar(await api(`/tickets/${id}`));
-  const apiCrear = async (data) => normalizar(await api("/tickets", { method: "POST", body: JSON.stringify(data) }));
-  const apiActualizar = async (id, data) => normalizar(await api(`/tickets/${id}`, { method: "PUT", body: JSON.stringify(data) }));
-  const apiEliminar = (id) => api(`/tickets/${id}`, { method: "DELETE" });
+  // Colección 1: /vehiculos_park
+  const apiListar = async () => (await api("/vehiculos_park")).map(normalizar);
+  const apiObtener = async (id) => normalizar(await api(`/vehiculos_park/${id}`));
+  const apiCrear = async (data) =>
+    normalizar(await api("/vehiculos_park", { method: "POST", body: JSON.stringify(data) }));
+  const apiActualizar = async (id, data) =>
+    normalizar(await api(`/vehiculos_park/${id}`, { method: "PUT", body: JSON.stringify(data) }));
+  const apiEliminar = (id) => api(`/vehiculos_park/${id}`, { method: "DELETE" });
+
+  // Colección 2: /novedades_patio y Analítica: /estadisticas
+  const apiListarNovedades = async () => (await api("/novedades_patio")).map(normalizar);
+  const apiCrearNovedad = async (data) =>
+    normalizar(await api("/novedades_patio", { method: "POST", body: JSON.stringify(data) }));
+  const apiEstadisticas = async () => api("/estadisticas");
 
   // ---------- Carga y render ----------
   async function cargarTickets() {
-    el.list.innerHTML = `<div class="loading">Cargando tickets…</div>`;
+    el.list.innerHTML = `<div class="loading">Cargando vehículos…</div>`;
     try {
       state.tickets = await apiListar();
       setEstadoApi(true);
@@ -216,7 +263,60 @@
       actualizarEstadisticas();
       return;
     }
+
+    poblarSelectTickets();
+    if (state.isAdmin) {
+      await cargarDatosAdmin();
+    }
     render();
+  }
+
+  async function cargarDatosAdmin() {
+    if (!state.isAdmin) return;
+    try {
+      const [stats, novedades] = await Promise.all([
+        apiEstadisticas(),
+        apiListarNovedades(),
+      ]);
+      state.stats = stats;
+      state.novedades = novedades;
+      actualizarEstadisticas();
+      renderNovedades();
+    } catch (err) {
+      console.warn("No se pudieron cargar estadísticas o novedades:", err.message);
+    }
+  }
+
+  function poblarSelectTickets() {
+    if (!el.selectTicketNovedad) return;
+    const seleccionadoPrevio = el.selectTicketNovedad.value;
+    const opciones = state.tickets.map(
+      (t) => `<option value="${escapeHTML(t.id)}">${escapeHTML(t.placa)} · ${escapeHTML(t.tipo_vehiculo)}</option>`
+    );
+    el.selectTicketNovedad.innerHTML =
+      `<option value="">Selecciona un vehículo...</option>` + opciones.join("");
+    if (seleccionadoPrevio) {
+      el.selectTicketNovedad.value = seleccionadoPrevio;
+    }
+  }
+
+  function renderNovedades() {
+    if (!el.listaNovedades) return;
+    if (!state.novedades.length) {
+      el.listaNovedades.innerHTML = `<li class="novedad-empty">Sin novedades registradas.</li>`;
+      return;
+    }
+    el.listaNovedades.innerHTML = state.novedades
+      .slice(0, 5)
+      .map(
+        (n) => `
+        <li class="novedad-item">
+          <strong>${escapeHTML(n.placa || n.ticket_id)}</strong>
+          <span>${escapeHTML(n.observacion)}</span>
+          <small>${fechaFmt.format(parseFecha(n.hora_reporte))}</small>
+        </li>`
+      )
+      .join("");
   }
 
   function setEstadoApi(ok) {
@@ -239,10 +339,18 @@
   }
 
   function actualizarEstadisticas() {
-    const activos = state.tickets.filter((t) => !t.pagado);
-    el.statActivos.textContent = activos.length;
-    el.statPagados.textContent = state.tickets.length - activos.length;
-    el.statCobrar.textContent = moneda.format(activos.reduce((s, t) => s + calcularCobro(t).total, 0));
+    if (state.stats) {
+      el.statTotal.textContent = state.stats.total_catalogo;
+      el.statActivos.textContent = state.stats.activos_disponibles;
+      el.statPagados.textContent = state.stats.inactivos_agotados;
+      el.statOperaciones.textContent = state.stats.total_operaciones;
+      return;
+    }
+    const activos = state.tickets.filter((t) => !t.pagado).length;
+    el.statTotal.textContent = state.tickets.length;
+    el.statActivos.textContent = activos;
+    el.statPagados.textContent = state.tickets.length - activos;
+    el.statOperaciones.textContent = state.novedades.length;
   }
 
   function ticketHTML(t) {
@@ -251,13 +359,21 @@
       ? `<strong>Pagado</strong><span>${moneda.format(t.tarifa_hora)} por hora</span>`
       : `<strong>${moneda.format(cobro.total)}</strong><span>${cobro.horas} h cobrada${cobro.horas > 1 ? "s" : ""} hasta ahora</span>`;
 
-    const acciones = t.pagado
+    const accionesEstado = t.pagado
       ? `<button class="btn btn-ghost btn-sm" data-action="reabrir">Reabrir</button>`
       : `<button class="btn btn-paid btn-sm" data-action="liquidar">Liquidar</button>`;
 
-    const fotoHTML = t.imagen
-      ? `<img class="vehicle-thumb" src="${escapeHTML(t.imagen)}" alt="Foto de ${escapeHTML(t.placa)}" data-action="ver-foto" title="Clic para ampliar">`
+    const accionesAdminHTML = state.isAdmin
+      ? `
+        <div class="row-actions">
+          ${accionesEstado}
+          <button class="btn btn-ghost btn-sm" data-action="editar">Editar</button>
+          <button class="btn btn-link-danger btn-sm" data-action="eliminar">Eliminar</button>
+        </div>`
       : "";
+
+    const urlImg = t.imagen_url || IMAGEN_FALLBACK;
+    const fotoHTML = `<img class="vehicle-thumb" src="${escapeHTML(urlImg)}" alt="Foto de ${escapeHTML(t.placa)}" data-action="ver-foto" title="Clic para ampliar" onerror="this.onerror=null;this.src='${IMAGEN_FALLBACK}'">`;
 
     return `
       <article class="ticket ${t.pagado ? "is-paid" : ""}" data-id="${escapeHTML(t.id)}">
@@ -276,11 +392,7 @@
             <span class="badge">${t.pagado ? "Liquidado" : "En parqueadero"}</span>
             <div class="amount">${montoHTML}</div>
           </div>
-          <div class="row-actions">
-            ${acciones}
-            <button class="btn btn-ghost btn-sm" data-action="editar">Editar</button>
-            <button class="btn btn-link-danger btn-sm" data-action="eliminar">Eliminar</button>
-          </div>
+          ${accionesAdminHTML}
         </div>
       </article>`;
   }
@@ -293,7 +405,7 @@
       const hayFiltro = state.query || state.filter !== "todos";
       el.list.innerHTML = hayFiltro
         ? `<div class="empty"><strong>Sin resultados</strong>Prueba con otra placa o cambia el filtro.</div>`
-        : `<div class="empty"><strong>El parqueadero está vacío</strong>Registra el primer ingreso en el formulario.</div>`;
+        : `<div class="empty"><strong>El parqueadero está vacío</strong>${state.isAdmin ? "Registra el primer ingreso en el formulario." : "Aún no hay vehículos registrados."}</div>`;
       return;
     }
     el.list.innerHTML = visibles.map(ticketHTML).join("");
@@ -302,14 +414,21 @@
   const buscarTicket = (id) =>
     state.tickets.find((t) => t.id === id) || (state.idResult && state.idResult.id === id ? state.idResult : null);
 
-  // ---------- Crear ----------
+  // ---------- Crear Colección 1 (/vehiculos_park) ----------
   $("#form-create").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!state.isAdmin) return;
+
     const form = e.currentTarget;
     const errNode = $("#create-error");
     mostrarError(errNode, "");
 
-    const data = leerFormulario(form.elements.placa, form.elements.tipo_vehiculo, form.elements.tarifa_hora, state.createImage);
+    const data = leerFormulario(
+      form.elements.placa,
+      form.elements.tipo_vehiculo,
+      form.elements.tarifa_hora,
+      form.elements.imagen_url
+    );
     const problema = validar(data);
     if (problema) return mostrarError(errNode, problema);
 
@@ -318,8 +437,7 @@
     try {
       const creado = await apiCrear(data);
       form.reset();
-      state.createImage = null;
-      actualizarVistaPrevia("c", null);
+      refrescarPreviewCrear();
       mostrarAviso(`Ingreso registrado: ${creado.placa}`);
       await cargarTickets();
     } catch (err) {
@@ -329,21 +447,51 @@
     }
   });
 
-  function leerFormulario(placa, tipo, tarifa, imagen) {
+  function leerFormulario(placa, tipo, tarifa, imagenUrl) {
     return {
       placa: placa.value.trim().toUpperCase(),
       tipo_vehiculo: tipo.value.trim(),
       tarifa_hora: Number(tarifa.value),
-      imagen: imagen || null,
+      imagen_url: imagenUrl.value.trim(),
     };
   }
 
   function validar(d) {
     if (d.placa.length < 5 || d.placa.length > 8) return "La placa debe tener entre 5 y 8 caracteres.";
-    if (d.tipo_vehiculo.length < 3 || d.tipo_vehiculo.length > 50) return "El tipo de vehículo debe tener entre 3 y 50 caracteres.";
+    if (d.tipo_vehiculo.length < 2 || d.tipo_vehiculo.length > 50) return "El tipo de vehículo debe tener entre 2 y 50 caracteres.";
     if (!(d.tarifa_hora > 0)) return "La tarifa por hora debe ser mayor que 0.";
+    if (!esUrlHttpsValida(d.imagen_url)) return "El enlace de imagen debe ser una URL pública válida que empiece por https://";
     return "";
   }
+
+  // ---------- Crear Colección 2 (/novedades_patio) ----------
+  $("#form-novedad").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.isAdmin) return;
+
+    const form = e.currentTarget;
+    const errNode = $("#novedad-error");
+    mostrarError(errNode, "");
+
+    const ticket_id = $("#n-ticket").value.trim();
+    const observacion = $("#n-observacion").value.trim();
+
+    if (!ticket_id) return mostrarError(errNode, "Selecciona un vehículo de la lista.");
+    if (observacion.length < 2) return mostrarError(errNode, "La observación debe tener al menos 2 caracteres.");
+
+    const btn = $("button[type=submit]", form);
+    btn.disabled = true;
+    try {
+      await apiCrearNovedad({ ticket_id, observacion });
+      form.reset();
+      mostrarAviso("Novedad registrada correctamente");
+      await cargarDatosAdmin();
+    } catch (err) {
+      mostrarError(errNode, err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // ---------- Acciones de cada ticket ----------
   el.list.addEventListener("click", (e) => {
@@ -353,20 +501,32 @@
     const ticket = buscarTicket(id);
     if (!ticket) return;
 
-    const acciones = {
+    const action = btn.dataset.action;
+    if (action === "ver-foto") {
+      abrirFoto(ticket);
+      return;
+    }
+
+    if (!state.isAdmin) return;
+
+    const accionesAdmin = {
       liquidar: abrirLiquidar,
       reabrir: abrirReabrir,
       editar: abrirEditar,
       eliminar: abrirEliminar,
-      "ver-foto": abrirFoto,
     };
-    acciones[btn.dataset.action]?.(ticket);
+    accionesAdmin[action]?.(ticket);
   });
 
   function abrirFoto(t) {
-    if (!t.imagen) return;
+    const url = t.imagen_url || IMAGEN_FALLBACK;
     $("#photo-title").textContent = `${t.tipo_vehiculo} · ${t.placa}`;
-    $("#photo-full").src = t.imagen;
+    const fullImg = $("#photo-full");
+    fullImg.onerror = () => {
+      fullImg.onerror = null;
+      fullImg.src = IMAGEN_FALLBACK;
+    };
+    fullImg.src = url;
     $("#dlg-photo").showModal();
   }
 
@@ -436,7 +596,7 @@
   function abrirEliminar(t) {
     pedirConfirmacion({
       titulo: "Eliminar ticket",
-      cuerpo: `<p>Se borrará el ticket de <strong>${escapeHTML(t.placa)}</strong> de la base de datos. Esta acción no se puede deshacer.</p>`,
+      cuerpo: `<p>Se borrará el ticket de <strong>${escapeHTML(t.placa)}</strong> y sus novedades asociadas. Esta acción no se puede deshacer.</p>`,
       boton: "Eliminar ticket",
       claseBoton: "btn-danger",
       alConfirmar: async () => {
@@ -449,8 +609,7 @@
 
   async function refrescarDespuesDeCambio() {
     limpiarBusquedaPorId();
-    state.tickets = await apiListar();
-    render();
+    await cargarTickets();
   }
 
   // ---------- Editar ----------
@@ -462,20 +621,26 @@
     $("#e-placa").value = t.placa;
     $("#e-tipo").value = t.tipo_vehiculo;
     $("#e-tarifa").value = t.tarifa_hora;
+    $("#e-imagen-url").value = t.imagen_url || "";
     $("#e-pagado").checked = t.pagado;
-    $("#e-imagen").value = "";
-    state.editImage = t.imagen || null;
-    actualizarVistaPrevia("e", state.editImage);
+    refrescarPreviewEditar();
     mostrarError($("#edit-error"), "");
     dlgEdit.showModal();
   }
 
   formEdit.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!state.isAdmin) return;
+
     const errNode = $("#edit-error");
     mostrarError(errNode, "");
 
-    const data = leerFormulario($("#e-placa"), $("#e-tipo"), $("#e-tarifa"), state.editImage);
+    const data = leerFormulario(
+      $("#e-placa"),
+      $("#e-tipo"),
+      $("#e-tarifa"),
+      $("#e-imagen-url")
+    );
     data.pagado = $("#e-pagado").checked;
     const problema = validar(data);
     if (problema) return mostrarError(errNode, problema);
@@ -556,17 +721,7 @@
   // =========================================================================
   // CONSUMO DE API EXTERNA (INTEROPERABILIDAD ENTRE SERVICIOS)
   // Aliado: Taller Automotriz "MotorTech" (G6) -> GET /ordenes_servicio
-  // Llaves JSON: placa, vehiculo_modelo, falla_reportada, reparado, imagen_url
   // =========================================================================
-  const IMAGEN_FALLBACK =
-    "data:image/svg+xml;utf8," +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">' +
-      '<rect width="100%" height="100%" fill="lightgray"/>' +
-      '<text x="50%" y="50%" font-family="sans-serif" font-size="16" fill="gray" ' +
-      'text-anchor="middle" dominant-baseline="middle">Sin imagen</text></svg>'
-    );
-
   async function cargarServiciosAliados() {
     const contenedorAliados = document.getElementById("contenedor-aliados");
     const estadoAliados = document.getElementById("estado-aliados");
@@ -577,7 +732,6 @@
     estadoAliados.textContent = "Consultando catálogo en vivo del servidor aliado...";
     contenedorAliados.innerHTML = "";
 
-    // Render (plan gratis) puede tardar ~50 s en despertar: damos hasta 60 s
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 60000);
 
@@ -597,7 +751,6 @@
 
       estadoAliados.style.display = "none";
 
-      // Máximo 4 registros del aliado en la vitrina
       datosExternos.slice(0, 4).forEach((item) => {
         const placa  = item.placa || "Sin placa";
         const modelo = item.vehiculo_modelo || "Modelo no especificado";
@@ -617,7 +770,6 @@
             ${estado ? `<p><strong>Estado:</strong> ${estado}</p>` : ""}
           </div>
         `;
-        // Si la imagen del aliado falla, se muestra el marcador local
         tarjeta.querySelector("img").addEventListener("error", (ev) => {
           ev.target.src = IMAGEN_FALLBACK;
         }, { once: true });
@@ -626,7 +778,6 @@
       });
 
     } catch (error) {
-      // Aislamiento de fallos: si el servidor externo falla, la app propia NO se rompe
       console.error("Error de interoperabilidad con API aliada:", error);
       const detalle = error.name === "AbortError"
         ? "El servidor aliado tardó demasiado en responder."
@@ -643,6 +794,7 @@
   }
 
   // ---------- Inicio ----------
+  aplicarModoAcceso();
   cargarTickets();
   cargarServiciosAliados();
 

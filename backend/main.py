@@ -1,16 +1,38 @@
-from fastapi import FastAPI, HTTPException, status
-from fastapi.middleware.cors import CORSMiddleware
-from typing import List
-from bson import ObjectId
+from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import List, Optional
 
-from models import TicketParqueo, TicketParqueoCreate, TicketParqueoUpdate
-from database import coleccion_vehiculos, verificar_conexion
+from bson import ObjectId
+from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+
+from database import (
+    ADMIN_KEY,
+    coleccion_novedades,
+    coleccion_vehiculos,
+    verificar_conexion,
+)
+from models import (
+    Estadisticas,
+    Novedad,
+    NovedadCreate,
+    Vehiculo,
+    VehiculoCreate,
+    VehiculoUpdate,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await verificar_conexion()
+    yield
+
 
 app = FastAPI(
     title="API Parqueadero Central AutoPark",
-    description="API RESTful asíncrona con FastAPI, Motor y MongoDB ",
-    version="1.0.0",
+    description="API REST con FastAPI + MongoDB Atlas. Colecciones: vehiculos_park y novedades_patio.",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -22,9 +44,23 @@ app.add_middleware(
 )
 
 
-@app.on_event("startup")
-async def startup_db_client():
-    await verificar_conexion()
+def _oid(id: str) -> ObjectId:
+    """Convierte a ObjectId o responde 400 si el formato no es válido."""
+    if not ObjectId.is_valid(id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El formato del ID '{id}' no es un ObjectId válido de MongoDB.",
+        )
+    return ObjectId(id)
+
+
+async def verificar_admin(x_admin_key: Optional[str] = Header(default=None)):
+    """Valida la clave de administrador enviada en el header X-Admin-Key."""
+    if not x_admin_key or x_admin_key != ADMIN_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Acceso denegado: clave de administrador inválida o ausente.",
+        )
 
 
 @app.get("/", tags=["Raíz"])
@@ -35,136 +71,148 @@ async def root():
     }
 
 
+# ==================================================================
+# Colección 1: /vehiculos_park (Catálogo Maestro)
+# ==================================================================
+@app.get(
+    "/vehiculos_park",
+    response_model=List[Vehiculo],
+    tags=["Vehículos (Colección 1)"],
+    summary="Listar todos los tickets",
+)
+async def listar_vehiculos():
+    return [doc async for doc in coleccion_vehiculos.find()]
+
+
 @app.post(
-    "/tickets",
-    response_model=TicketParqueo,
+    "/vehiculos_park",
+    response_model=Vehiculo,
     status_code=status.HTTP_201_CREATED,
-    tags=["Tickets de Parqueo"],
-    summary="Registrar el ingreso de un nuevo vehículo",
+    tags=["Vehículos (Colección 1)"],
+    summary="Registrar el ingreso de un vehículo",
+    dependencies=[Depends(verificar_admin)],
 )
-async def create_ticket(ticket_in: TicketParqueoCreate):
-    # Opcional: verificar si ya hay un vehículo con la misma placa registrado y no pagado
-    ticket_existente = await coleccion_vehiculos.find_one(
-        {"placa": ticket_in.placa, "pagado": False}
+async def crear_vehiculo(datos: VehiculoCreate):
+    duplicado = await coleccion_vehiculos.find_one(
+        {"placa": datos.placa, "pagado": False}
     )
-
-    if ticket_existente:
+    if duplicado:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El vehículo con placa '{ticket_in.placa}' ya se encuentra registrado activamente en el parqueadero.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"El vehículo con placa '{datos.placa}' ya se encuentra activo en el parqueadero.",
         )
-
-    nuevo_ticket = ticket_in.model_dump()
-    nuevo_ticket["fecha_ingreso"] = datetime.now()
-
-    resultado = await coleccion_vehiculos.insert_one(nuevo_ticket)
-    ticket_creado = await coleccion_vehiculos.find_one({"_id": resultado.inserted_id})
-
-    return ticket_creado
+    nuevo = datos.model_dump()
+    nuevo["fecha_ingreso"] = datetime.now()
+    res = await coleccion_vehiculos.insert_one(nuevo)
+    return await coleccion_vehiculos.find_one({"_id": res.inserted_id})
 
 
 @app.get(
-    "/tickets",
-    response_model=List[TicketParqueo],
-    status_code=status.HTTP_200_OK,
-    tags=["Tickets de Parqueo"],
-    summary="Listar todos los tickets del parqueadero",
-)
-async def get_tickets():
-    tickets = []
-    cursor = coleccion_vehiculos.find()
-
-    async for documento in cursor:
-        tickets.append(documento)
-
-    return tickets
-
-
-@app.get(
-    "/tickets/{id}",
-    response_model=TicketParqueo,
-    status_code=status.HTTP_200_OK,
-    tags=["Tickets de Parqueo"],
+    "/vehiculos_park/{id}",
+    response_model=Vehiculo,
+    tags=["Vehículos (Colección 1)"],
     summary="Buscar ticket por ObjectId",
 )
-async def get_ticket_por_id(id: str):
-    if not ObjectId.is_valid(id):
+async def obtener_vehiculo(id: str):
+    doc = await coleccion_vehiculos.find_one({"_id": _oid(id)})
+    if not doc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El formato del ID '{id}' no es un ObjectId válido de MongoDB.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"El ticket con ID '{id}' no fue encontrado.",
         )
-
-    ticket = await coleccion_vehiculos.find_one({"_id": ObjectId(id)})
-
-    if ticket:
-        return ticket
-
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"El ticket con ID '{id}' no fue encontrado en la base de datos.",
-    )
+    return doc
 
 
 @app.put(
-    "/tickets/{id}",
-    response_model=TicketParqueo,
-    status_code=status.HTTP_200_OK,
-    tags=["Tickets de Parqueo"],
-    summary="Actualizar estado (Liquidar/Reabrir) o datos del ticket",
+    "/vehiculos_park/{id}",
+    response_model=Vehiculo,
+    tags=["Vehículos (Colección 1)"],
+    summary="Actualizar datos o estado (En parqueadero / Liquidado)",
+    dependencies=[Depends(verificar_admin)],
 )
-async def update_ticket(id: str, ticket_update: TicketParqueoUpdate):
-    if not ObjectId.is_valid(id):
+async def actualizar_vehiculo(id: str, cambios: VehiculoUpdate):
+    oid = _oid(id)
+    if not await coleccion_vehiculos.find_one({"_id": oid}, {"_id": 1}):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El formato del ID '{id}' no es un ObjectId válido.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No es posible actualizar. El ticket con ID '{id}' no existe.",
         )
-
-    datos_a_actualizar = ticket_update.model_dump(exclude_unset=True)
-
-    if len(datos_a_actualizar) > 0:
-        resultado_actualizacion = await coleccion_vehiculos.update_one(
-            {"_id": ObjectId(id)}, {"$set": datos_a_actualizar}
-        )
-
-        if (
-            resultado_actualizacion.modified_count == 1
-            or resultado_actualizacion.matched_count == 1
-        ):
-            ticket_modificado = await coleccion_vehiculos.find_one(
-                {"_id": ObjectId(id)}
-            )
-            return ticket_modificado
-
-    ticket_existente = await coleccion_vehiculos.find_one({"_id": ObjectId(id)})
-
-    if ticket_existente:
-        return ticket_existente
-
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"No es posible actualizar. El ticket con ID '{id}' no existe.",
-    )
+    datos = cambios.model_dump(exclude_unset=True)
+    if datos:
+        await coleccion_vehiculos.update_one({"_id": oid}, {"$set": datos})
+    return await coleccion_vehiculos.find_one({"_id": oid})
 
 
 @app.delete(
-    "/tickets/{id}",
-    status_code=status.HTTP_200_OK,
-    tags=["Tickets de Parqueo"],
-    summary="Eliminar ticket de MongoDB",
+    "/vehiculos_park/{id}",
+    tags=["Vehículos (Colección 1)"],
+    summary="Eliminar ticket (y sus novedades)",
+    dependencies=[Depends(verificar_admin)],
 )
-async def delete_ticket(id: str):
-    if not ObjectId.is_valid(id):
+async def eliminar_vehiculo(id: str):
+    oid = _oid(id)
+    res = await coleccion_vehiculos.delete_one({"_id": oid})
+    if res.deleted_count == 0:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El formato del ID '{id}' no es un ObjectId válido.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No es posible eliminar. El ticket con ID '{id}' no existe.",
         )
+    await coleccion_novedades.delete_many({"ticket_id": id})
+    return {"mensaje": f"Ticket con ID '{id}' eliminado exitosamente."}
 
-    resultado_eliminacion = await coleccion_vehiculos.delete_one({"_id": ObjectId(id)})
 
-    if resultado_eliminacion.deleted_count == 1:
-        return {"mensaje": f"Ticket con ID '{id}' eliminado exitosamente de MongoDB."}
+# ==================================================================
+# Colección 2: /novedades_patio (Operaciones / Movimientos)
+# ==================================================================
+@app.get(
+    "/novedades_patio",
+    response_model=List[Novedad],
+    tags=["Novedades (Colección 2)"],
+    summary="Listar novedades del patio",
+)
+async def listar_novedades():
+    return [doc async for doc in coleccion_novedades.find().sort("hora_reporte", -1)]
 
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"No es posible eliminar. El ticket con ID '{id}' no existe en la base de datos.",
-    )
+
+@app.post(
+    "/novedades_patio",
+    response_model=Novedad,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Novedades (Colección 2)"],
+    summary="Registrar una novedad vinculada a un ticket",
+    dependencies=[Depends(verificar_admin)],
+)
+async def crear_novedad(datos: NovedadCreate):
+    ticket_oid = _oid(datos.ticket_id)
+    ticket = await coleccion_vehiculos.find_one({"_id": ticket_oid})
+    if not ticket:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"El ticket con ID '{datos.ticket_id}' no existe en vehiculos_park.",
+        )
+    nueva = {
+        "ticket_id": datos.ticket_id,
+        "placa": ticket.get("placa"),
+        "observacion": datos.observacion,
+        "hora_reporte": datos.hora_reporte or datetime.now(),
+    }
+    res = await coleccion_novedades.insert_one(nueva)
+    return await coleccion_novedades.find_one({"_id": res.inserted_id})
+
+
+@app.get(
+    "/estadisticas",
+    response_model=Estadisticas,
+    tags=["Analítica"],
+    summary="Indicadores clave del parqueadero",
+)
+async def estadisticas():
+    total = await coleccion_vehiculos.count_documents({})
+    activos = await coleccion_vehiculos.count_documents({"pagado": False})
+    operaciones = await coleccion_novedades.count_documents({})
+    return {
+        "total_catalogo": total,
+        "activos_disponibles": activos,
+        "inactivos_agotados": total - activos,
+        "total_operaciones": operaciones,
+    }

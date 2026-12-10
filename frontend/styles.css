@@ -46,6 +46,11 @@ body {
   overflow-x: hidden;
 }
 
+/* Control de acceso visual: Modo Público oculta todo lo marcado como .admin-only */
+body.modo-publico .admin-only {
+  display: none !important;
+}
+
 h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
 
 .visually-hidden {
@@ -60,7 +65,7 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 14px 20px;
+  gap: 10px 14px;
 }
 
 .nav-link {
@@ -84,6 +89,30 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
   color: #111;
 }
 
+.btn-admin-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  border: 2px solid var(--plate);
+  background: var(--plate);
+  color: #111;
+  font: 700 .92rem var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+
+.btn-admin-toggle:hover {
+  background: #ffe055;
+}
+
+.btn-admin-toggle.is-active {
+  background: var(--danger);
+  border-color: #fff;
+  color: #fff;
+}
+
 .topbar {
   display: flex; flex-wrap: wrap; gap: 16px 32px;
   align-items: center; justify-content: space-between;
@@ -95,24 +124,9 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
 
 .brand { display: flex; align-items: center; gap: 16px; }
 
-/* Estilo para la imagen del logo */
 .brand-logo {
-  width: 68px;
-  height: 68px;
-  object-fit: contain;
-  background: #fff;
-  padding: 5px;
-  border-radius: var(--radius);
-  flex-shrink: 0;
-}
-
-.brand h1 { font-size: 2.1rem; font-weight: 700; letter-spacing: .01em; }
-.brand p { margin: 0; font-size: .95rem; opacity: .85; }
-
-/* Estilo para la imagen de tu logo cuando la agregues en index.html */
-.brand-logo {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   object-fit: contain;
   background: #fff;
   padding: 4px;
@@ -142,12 +156,23 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
 /* ---------- Layout (Escritorio 1366px por defecto) ---------- */
 .layout {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: 350px minmax(0, 1fr);
   gap: 28px;
   max-width: 1340px;
   margin: 0 auto;
   padding: 28px clamp(16px, 4vw, 48px) 64px;
   align-items: start;
+}
+
+/* En modo público, el catálogo ocupa el ancho completo limpiamente */
+body.modo-publico .layout {
+  grid-template-columns: 1fr;
+}
+
+.admin-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .panel {
@@ -156,7 +181,6 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
   border-top: 6px solid var(--sign);
   border-radius: var(--radius);
   padding: 22px;
-  position: sticky; top: 20px;
 }
 .panel h2 { font-size: 1.6rem; margin-bottom: 16px; }
 
@@ -166,8 +190,9 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.1; }
 .field label, .api-config label { font-weight: 600; font-size: .92rem; }
 .field small { color: var(--ink-soft); font-size: .82rem; }
 
-input[type="text"], input[type="number"], input[type="url"], input[type="search"],
-.field input:not([type="file"]) {
+input[type="text"], input[type="number"], input[type="url"], input[type="search"], input[type="password"],
+select, textarea,
+.field input {
   font: inherit; color: var(--ink);
   padding: 9px 11px;
   background: var(--concrete);
@@ -175,20 +200,8 @@ input[type="text"], input[type="number"], input[type="url"], input[type="search"
   border-radius: var(--radius);
   width: 100%;
 }
-input:focus-visible { border-color: var(--sign); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--sign); }
 input[aria-invalid="true"] { border-color: var(--danger); }
-
-.file-input {
-  font: inherit;
-  font-size: .88rem;
-  color: var(--ink);
-  padding: 6px;
-  background: var(--concrete);
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
-  width: 100%;
-  cursor: pointer;
-}
 
 .photo-preview {
   margin-top: 8px;
@@ -230,6 +243,50 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   border-radius: 3px; font-size: .92rem;
 }
 
+.admin-hint {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: .92rem;
+}
+
+/* ---------- Novedades recientes ---------- */
+.novedades-recientes {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.novedades-recientes h3 {
+  font-size: 1.2rem;
+  margin-bottom: 10px;
+}
+.novedades-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.novedad-item {
+  background: var(--concrete);
+  border-left: 4px solid var(--plate);
+  border-radius: 4px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: .88rem;
+}
+.novedad-item small {
+  color: var(--ink-soft);
+  font-size: .78rem;
+}
+.novedad-empty {
+  color: var(--ink-soft);
+  font-size: .88rem;
+  font-style: italic;
+}
+
 /* ---------- Botones ---------- */
 .btn {
   font: 600 .95rem var(--font-body);
@@ -253,7 +310,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .btn-link-danger:hover { border-color: var(--danger); }
 
 /* ---------- Estadísticas ---------- */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
 .stat {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -326,7 +383,6 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   border-left: 2px dashed var(--line);
   position: relative;
 }
-/* muescas del talonario */
 .ticket-side::before, .ticket-side::after {
   content: ""; position: absolute; left: -9px;
   width: 16px; height: 16px; border-radius: 50%;
@@ -402,13 +458,15 @@ dialog h3 { font-size: 1.6rem; margin-bottom: 16px; }
     gap: 20px;
     padding: 20px 24px 48px;
   }
-  .panel { position: static; }
 
-  /* En tablet (768px) el formulario usa 2 columnas para no ocupar tanta altura */
   .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 16px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .ticket {
@@ -438,6 +496,7 @@ dialog h3 { font-size: 1.6rem; margin-bottom: 16px; }
     gap: 12px;
   }
   .brand h1 { font-size: 1.65rem; }
+  .topbar-actions { width: 100%; justify-content: space-between; }
   .api-config { width: 100%; }
   .api-controls { width: 100%; }
   .api-config input { flex: 1; width: auto; min-width: 0; font-size: .85rem; }
@@ -452,7 +511,6 @@ dialog h3 { font-size: 1.6rem; margin-bottom: 16px; }
   .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
   .stat { padding: 12px 14px; }
   .stat strong { font-size: 1.85rem; }
-  .stat-money { grid-column: 1 / -1; }
 
   .toolbar { flex-direction: column; align-items: stretch; }
   .tabs { width: 100%; }
@@ -586,6 +644,14 @@ dialog h3 { font-size: 1.6rem; margin-bottom: 16px; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.tarjeta-aliada .card-img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--line);
 }
 
 .etiqueta-origen {
