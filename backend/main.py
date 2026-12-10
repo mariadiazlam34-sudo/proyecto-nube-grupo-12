@@ -1,17 +1,12 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import List, Optional
+from typing import List
 
 from bson import ObjectId
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from database import (
-    ADMIN_KEY,
-    coleccion_novedades,
-    coleccion_vehiculos,
-    verificar_conexion,
-)
+from database import coleccion_novedades, coleccion_vehiculos, verificar_conexion
 from models import (
     Estadisticas,
     Novedad,
@@ -54,15 +49,6 @@ def _oid(id: str) -> ObjectId:
     return ObjectId(id)
 
 
-async def verificar_admin(x_admin_key: Optional[str] = Header(default=None)):
-    """Valida la clave de administrador enviada en el header X-Admin-Key."""
-    if not x_admin_key or x_admin_key != ADMIN_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Acceso denegado: clave de administrador inválida o ausente.",
-        )
-
-
 @app.get("/", tags=["Raíz"])
 async def root():
     return {
@@ -90,7 +76,6 @@ async def listar_vehiculos():
     status_code=status.HTTP_201_CREATED,
     tags=["Vehículos (Colección 1)"],
     summary="Registrar el ingreso de un vehículo",
-    dependencies=[Depends(verificar_admin)],
 )
 async def crear_vehiculo(datos: VehiculoCreate):
     duplicado = await coleccion_vehiculos.find_one(
@@ -128,7 +113,6 @@ async def obtener_vehiculo(id: str):
     response_model=Vehiculo,
     tags=["Vehículos (Colección 1)"],
     summary="Actualizar datos o estado (En parqueadero / Liquidado)",
-    dependencies=[Depends(verificar_admin)],
 )
 async def actualizar_vehiculo(id: str, cambios: VehiculoUpdate):
     oid = _oid(id)
@@ -147,7 +131,6 @@ async def actualizar_vehiculo(id: str, cambios: VehiculoUpdate):
     "/vehiculos_park/{id}",
     tags=["Vehículos (Colección 1)"],
     summary="Eliminar ticket (y sus novedades)",
-    dependencies=[Depends(verificar_admin)],
 )
 async def eliminar_vehiculo(id: str):
     oid = _oid(id)
@@ -157,6 +140,7 @@ async def eliminar_vehiculo(id: str):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"No es posible eliminar. El ticket con ID '{id}' no existe.",
         )
+    # Integridad referencial: se borran las novedades huérfanas
     await coleccion_novedades.delete_many({"ticket_id": id})
     return {"mensaje": f"Ticket con ID '{id}' eliminado exitosamente."}
 
@@ -180,7 +164,6 @@ async def listar_novedades():
     status_code=status.HTTP_201_CREATED,
     tags=["Novedades (Colección 2)"],
     summary="Registrar una novedad vinculada a un ticket",
-    dependencies=[Depends(verificar_admin)],
 )
 async def crear_novedad(datos: NovedadCreate):
     ticket_oid = _oid(datos.ticket_id)
@@ -200,6 +183,9 @@ async def crear_novedad(datos: NovedadCreate):
     return await coleccion_novedades.find_one({"_id": res.inserted_id})
 
 
+# ==================================================================
+# Analítica
+# ==================================================================
 @app.get(
     "/estadisticas",
     response_model=Estadisticas,
